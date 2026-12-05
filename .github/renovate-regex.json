@@ -11,6 +11,16 @@
     "sha256": "sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101",
     "version": "13.3.2"
   },
+  "buildbarn-scheduler": {
+    "renovate_datasource": "docker",
+    "renovate_depname": "ghcr.io/buildbarn/bb-scheduler",
+    "version": "20260527T162223Z-c48dcda"
+  },
+  "buildbarn-storage": {
+    "renovate_datasource": "docker",
+    "renovate_depname": "ghcr.io/buildbarn/bb-storage",
+    "version": "20260609T094425Z-10acc76"
+  },
   "mbs": {
     "renovate_datasource": "docker",
     "renovate_depname": "craigbender/cmaas",
