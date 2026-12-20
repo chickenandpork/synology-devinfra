@@ -6,6 +6,14 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_synology//:defs.bzl", "SPK_REQUIRED_SCRIPTS", "info_file", "privilege_config", "resource_config", "systemd_user_unit")
 load(":platform_suffix.bzl", "platform_suffixed_spks")
 
+config_setting(
+    name = "denverton_7_1_target",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
 go_binary(
     name = "mcpserver_bin",
     srcs = [
@@ -13,6 +21,10 @@ go_binary(
         "main.go",
         "metrics.go",
         "server.go",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
     ],
     visibility = ["//visibility:public"],
 )
@@ -30,12 +42,18 @@ go_test(
 info_file(
     name = "info",
     package_name = "mcpserver",
-    arch_strings = ["denverton"],
+    arch_strings = select({
+        ":denverton_7_1_target": ["denverton"],
+    }),
     description = "Synology MCP server for package inspection and local package operations.",
     displayname = "Synology MCP Server",
     maintainer = "//:chickenandpork",
     os_min_ver = "7.0-1",
-    package_version = "0.1.5-13",
+    package_version = "0.2.0-14",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
 )
 
 privilege_config(
@@ -246,7 +264,11 @@ pkg_tar(
     ],
     extension = "tar",
     package_file_name = "mcpserver.spk",
-    visibility = ["//visibility:public"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    visibility = ["//spk/mcpserver:__pkg__"],
 )
 
 platform_suffixed_spks(

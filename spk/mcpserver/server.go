@@ -28,7 +28,7 @@ import (
 
 const (
 	serverName     = "synology-mcpserver"
-	serverVersion  = "0.1.5"
+	serverVersion  = "0.2.0"
 	defaultPkgDir  = "/var/packages"
 	defaultMaxLogs = 200
 )
@@ -376,7 +376,7 @@ func (s *server) capabilities() serverCaps {
 }
 
 func serverInstructions() string {
-	return "Use list_packages and package_info to inspect installed SPKs. For SPK installs over the HTTP server, upload the raw bytes to /spk-upload first, then call install_spk on the returned temp file path. After install, use restart_service to activate the new version. install_spk accepts a base64 payload, local path, or URL and can verify a SHA-256 digest before install. check_runtime verifies Synology service state and TCP listeners. service_pid reports a service PID and can confirm a previous PID disappeared after restart. remove_package refuses packages whose INFO file disables uninstall."
+	return fmt.Sprintf("Use list_packages and package_info to inspect installed SPKs. For an SPK install, measure the raw SPK before base64 encoding. If it is smaller than %d bytes, use upload_spk, then call install_spk with the upload result: pass tempFile as spk_path and checksumSha256 as spk_sha256. This limit is derived from the HTTP MCP request cap of %d bytes, including the compact JSON-RPC wrapper and base64 expansion. If the raw SPK is equal to or larger than %d bytes, tell the human or log that it exceeds upload_spk's limit; compute its SHA-256, use a filename containing that SHA (for example mcpserver-<sha256>.spk) for collision avoidance, POST the raw binary to /spk-upload, and then pass that upload result's tempFile as spk_path and checksumSha256 as spk_sha256 to install_spk. After install, use restart_service to activate the new version. install_spk verifies the supplied SHA-256 digest before install. check_runtime verifies Synology service state and TCP listeners. service_pid reports a service PID and can confirm a previous PID disappeared after restart. remove_package refuses packages whose INFO file disables uninstall.", maxUploadSPKBytes, maxMCPRequestBytes, maxUploadSPKBytes)
 }
 
 func negotiateVersion(requested string) string {
@@ -524,9 +524,32 @@ func (s *server) tools() []tool {
 			Annotations:  &toolAnnotations{DestructiveHint: true},
 		},
 		{
+			Name:        "upload_spk",
+			Title:       "Upload SPK",
+			Description: fmt.Sprintf("Upload an SPK smaller than %d raw bytes to the Synology host and return the server-side temporary filename and SHA-256 checksum. The limit is derived from the %d-byte HTTP MCP request cap after JSON and base64 overhead. For larger SPKs, tell the human or log that upload_spk cannot be used; compute the SHA-256, use a filename containing that SHA, POST the raw binary to /spk-upload, and use the returned tempFile and checksumSha256 with install_spk.", maxUploadSPKBytes, maxMCPRequestBytes),
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"spk_base64": map[string]any{"type": "string", "description": "The complete SPK file, base64-encoded for MCP transport"},
+				},
+				"required": []string{"spk_base64"},
+			},
+			OutputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"action":         map[string]any{"type": "string", "const": "upload_spk"},
+					"source":         map[string]any{"type": "string", "const": "stream"},
+					"tempFile":       map[string]any{"type": "string", "description": "Pass this exact value as install_spk.spk_path"},
+					"checksumSha256": map[string]any{"type": "string", "description": "Pass this exact value as install_spk.spk_sha256"},
+					"sizeBytes":      map[string]any{"type": "integer"},
+				},
+			},
+			Annotations: &toolAnnotations{OpenWorldHint: true},
+		},
+		{
 			Name:        "install_spk",
 			Title:       "Install SPK",
-			Description: "Install an SPK from a local path, uploaded base64 payload, or URL. An optional SHA-256 digest can be supplied and verified before install. The response is a JSON execution record.",
+			Description: fmt.Sprintf("Install an SPK using the tempFile and checksumSha256 returned by an upload. If the raw SPK is smaller than %d bytes, use upload_spk first. If it is equal to or larger than %d bytes, tell the human or log that it exceeds upload_spk's limit, compute the SHA-256, use a filename containing that SHA, POST the raw binary to /spk-upload, and then use that upload result. Pass tempFile as spk_path and checksumSha256 as spk_sha256. Do not bypass this upload workflow with a local path, base64 payload, or URL without human confirmation. The supplied SHA-256 digest is verified before install. The response is a JSON execution record.", maxUploadSPKBytes, maxUploadSPKBytes),
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -735,6 +758,9 @@ func (s *server) handleToolCall(ctx context.Context, req rpcRequest) rpcResponse
 	}
 
 	switch params.Name {
+	case "upload_spk":
+		res, err := s.uploadSPK(params.Arguments)
+		return record("upload_spk", res, err)
 	case "docker_compose":
 		res, err := s.dockerCompose(ctx, params.Arguments)
 		return record("docker_compose", res, err)
@@ -789,6 +815,33 @@ func (s *server) handleToolCall(ctx context.Context, req rpcRequest) rpcResponse
 		}
 		return rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "unknown tool"}}
 	}
+}
+
+func (s *server) uploadSPK(args json.RawMessage) (spkUploadResult, error) {
+	var input struct {
+		SPKBase64 string `json:"spk_base64"`
+	}
+	if err := json.Unmarshal(args, &input); err != nil {
+		return spkUploadResult{}, err
+	}
+	if input.SPKBase64 == "" {
+		return spkUploadResult{}, errors.New("spk_base64 is required")
+	}
+	data, err := base64.StdEncoding.DecodeString(input.SPKBase64)
+	if err != nil {
+		return spkUploadResult{}, fmt.Errorf("decode spk_base64: %w", err)
+	}
+	path, checksum, size, err := writeUploadedSPK(bytes.NewReader(data))
+	if err != nil {
+		return spkUploadResult{}, err
+	}
+	return spkUploadResult{
+		Action:         "upload_spk",
+		Source:         "stream",
+		TempFile:       path,
+		ChecksumSHA256: checksum,
+		SizeBytes:      size,
+	}, nil
 }
 
 func (s *server) ensureDataStore(args json.RawMessage) (dataStoreRepairResult, error) {

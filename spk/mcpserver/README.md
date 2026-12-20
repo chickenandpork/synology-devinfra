@@ -23,7 +23,8 @@ The typical flow is:
 - `inspect_package_path` (bounded directory listings and diagnostic file reads confined to a package area)
 - `docker_inspect`
 - `docker_compose` (configuration validation, logs, and image pulls for package projects; optional `file: "docker-compose.admin.yaml"` inspects DSM's generated configuration)
-- `install_spk`
+- `upload_spk` (upload an SPK and return the server-side temp filename and SHA-256 checksum)
+- `install_spk` (normally called with the `upload_spk` result)
 - `check_runtime` (service/TCP checks and optional `http: [{"port": 3000, "path": "/api/health"}]` GET probes)
 - `service_pid`
 - `restart_service`
@@ -44,7 +45,7 @@ The typical flow is:
 - `MCP_SYNO_HTTP_PATH` defaults to `/mcp`
 - `MCP_SYNO_HTTP_TOKEN` enables bearer auth when set
 
-`install_spk` accepts `spk_sha256` so the caller can verify the transferred payload before installation. For SPKs installed through the HTTP server, upload first, then pass the returned temp file path to `install_spk`.
+The expected MCP workflow is `upload_spk` followed by `install_spk`: pass the upload result's `tempFile` as `spk_path` and `checksumSha256` as `spk_sha256`. The upload tool is equivalent to POSTing the raw bytes to `/spk-upload`. Bypassing `upload_spk` with a local path, base64 payload, or URL should be checked with the human first. `install_spk` verifies `spk_sha256` before installation.
 `service_pid` reports the current PID for a Synology service and can confirm that a previous PID has disappeared after an upgrade.
 `restart_service` checks the current service state and restarts the service if it is active, or starts it if it is not.
 `search_journal` filters entries in `mcpserver` itself, so `grep` works even when Synology's `journalctl` build lacks `--grep`.

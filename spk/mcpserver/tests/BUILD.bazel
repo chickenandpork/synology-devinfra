@@ -6,15 +6,20 @@ load("@rules_synology//:defs.bzl", "spk_component")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//spk/mcpserver:platform_suffix.bzl", "platform_suffixed_spks")
 
+config_setting(
+    name = "target_x86_64",
+    constraint_values = ["@platforms//cpu:x86_64"],
+)
+
 copy_file(
     name = "spk_archive",
-    src = "//spk/mcpserver:spk",
+    src = "//spk/mcpserver:mcpserver",
     out = "mcpserver-spk.tar",
 )
 
 platform_suffixed_spks(
     name = "spk_platforms",
-    base_spk = "//spk/mcpserver:spk",
+    base_spk = "//spk/mcpserver:mcpserver",
     package_basename = "mcpserver",
     platforms = [
         "@rules_synology//platform:denverton-7.1",
@@ -45,10 +50,19 @@ genrule(
 write_file(
     name = "cross_binary_type_expected",
     out = "cross-binary-type-expected",
-    content = [
-        "ELF 64-bit LSB executable, x86-64",
-        "",
-    ],
+    content = select({
+        ":target_x86_64": [
+            "ELF 64-bit LSB executable, x86-64",
+            "",
+        ],
+        # The only supported Synology platform is currently Denverton, whose
+        # transitioned binary is x86-64. Keep the expectation explicit for
+        # other host configurations until another supported platform is added.
+        "//conditions:default": [
+            "ELF 64-bit LSB executable, x86-64",
+            "",
+        ],
+    }),
 )
 
 diff_test(
