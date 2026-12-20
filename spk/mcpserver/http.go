@@ -28,6 +28,15 @@ type httpFileConfig struct {
 	Token    string `json:"token"`
 }
 
+// maxMCPRequestBytes is the maximum JSON-RPC request body accepted by the HTTP
+// MCP endpoint. Keep uploadSPKRequestOverhead and maxUploadSPKBytes derived
+// from this value so client guidance cannot drift from the actual limit.
+const maxMCPRequestBytes = 1 << 20
+
+const uploadSPKRequestOverhead = `{"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"name":"upload_spk","arguments":{"spk_base64":""}}}`
+
+const maxUploadSPKBytes = ((maxMCPRequestBytes - len(uploadSPKRequestOverhead)) / 4) * 3
+
 func runServeMode(ctx context.Context, args []string) error {
 	cfg := defaultHTTPConfig()
 	var configPath string
@@ -210,7 +219,7 @@ func (s *server) httpHandler(cfg httpConfig) http.HandlerFunc {
 			return
 		}
 
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxMCPRequestBytes))
 		if err != nil {
 			http.Error(w, "failed to read request body", http.StatusBadRequest)
 			return

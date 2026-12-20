@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -419,8 +420,15 @@ func TestHTTPHandlerToolsList(t *testing.T) {
 	if len(list.Tools) == 0 {
 		t.Fatalf("expected at least one tool in tools/list")
 	}
+	foundUpload := false
 	foundRestart := false
 	for _, tool := range list.Tools {
+		if tool.Name == "upload_spk" {
+			foundUpload = true
+			if !strings.Contains(tool.Description, "POST") || !strings.Contains(tool.Description, "tempFile") {
+				t.Fatalf("upload_spk description does not explain the upload result: %q", tool.Description)
+			}
+		}
 		if tool.Name == "restart_service" {
 			foundRestart = true
 			break
@@ -428,6 +436,63 @@ func TestHTTPHandlerToolsList(t *testing.T) {
 	}
 	if !foundRestart {
 		t.Fatalf("expected restart_service in tools/list")
+	}
+	if !foundUpload {
+		t.Fatalf("expected upload_spk in tools/list")
+	}
+}
+
+func TestInitializeInstructionsRequireUploadBeforeInstall(t *testing.T) {
+	srv := newServer(defaultConfig())
+	resp := srv.handleInitialize(rpcRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"protocolVersion":"2025-06-18"}`)})
+	if resp.Error != nil {
+		t.Fatalf("unexpected initialize error: %+v", resp.Error)
+	}
+	raw, err := json.Marshal(resp.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result initializeResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("smaller than %d bytes", maxUploadSPKBytes),
+		fmt.Sprintf("%d bytes", maxMCPRequestBytes),
+		fmt.Sprintf("equal to or larger than %d bytes", maxUploadSPKBytes),
+		"mcpserver-<sha256>.spk",
+		"tempFile as spk_path",
+		"checksumSha256 as spk_sha256",
+	} {
+		if !strings.Contains(result.Instructions, want) {
+			t.Errorf("initialize instructions missing %q: %s", want, result.Instructions)
+		}
+	}
+}
+
+func TestUploadSPKToolReturnsInstallArguments(t *testing.T) {
+	payload := []byte("mcpserver mcp upload")
+	srv := newServer(defaultConfig())
+	result, err := srv.uploadSPK(mustJSON(t, map[string]any{
+		"spk_base64": base64.StdEncoding.EncodeToString(payload),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(result.TempFile) })
+	if result.Action != "upload_spk" || result.Source != "stream" || result.SizeBytes != int64(len(payload)) {
+		t.Fatalf("unexpected upload result: %+v", result)
+	}
+	sum := sha256.Sum256(payload)
+	if result.ChecksumSHA256 != fmt.Sprintf("%x", sum[:]) {
+		t.Fatalf("checksum = %q", result.ChecksumSHA256)
+	}
+	got, err := os.ReadFile(result.TempFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("uploaded payload = %q, want %q", got, payload)
 	}
 }
 
