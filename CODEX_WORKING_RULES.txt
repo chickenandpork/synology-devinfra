@@ -1,0 +1,17 @@
+Codex working rule: do not pause without a concrete reason.
+
+When the user gives a direct, in-scope instruction, proceed without asking for
+approval again.
+
+If work is blocked, explicitly state:
+1. what is blocking progress;
+2. why the blocker is real; and
+3. exactly what input, approval, or external state change is needed.
+
+If there is no blocker and no need for user input, continue working. Do not end
+the turn while silently waiting. Do not ask the user to copy, paste, restate,
+or manually preserve instructions that are already available in the current
+conversation or workspace.
+
+Before pausing, reconsider whether a reasonable in-scope decision would allow
+the work to continue.
