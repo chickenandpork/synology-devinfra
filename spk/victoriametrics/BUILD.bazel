@@ -15,7 +15,7 @@ PKG_USER = "sc-victoriametrics"
 
 PKG_GROUP = "victoriametrics"
 
-VM_VERSION = "1.150.0"
+VM_VERSION = "1.158.0"
 
 VL_VERSION = "1.52.0"
 
@@ -36,7 +36,7 @@ info_file(
     displayname = "VictoriaMetrics Observability Stack",
     maintainer = "//:chickenandpork",
     os_min_ver = "7.0-1",
-    package_version = "{}-9".format(VM_VERSION),
+    package_version = "{}-10".format(VM_VERSION),
     support_conf_folder = True,
 )
 
@@ -215,8 +215,6 @@ write_file(
         "DATA_DIR=${SHARE_DIR}/data",
         "LOG_DIR=${PKG_BASE}/var/log",
         "SYSTEMCTL=/usr/syno/bin/synosystemctl",
-        "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
-        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
         "SERVICE_VM=%s" % SERVICE_VM,
         "SERVICE_VL=%s" % SERVICE_VL,
         "SERVICE_VMAGENT=%s" % SERVICE_VMAGENT,
@@ -228,7 +226,7 @@ write_file(
         "}",
         "",
         "run_systemctl() {",
-        "    DBUS_SYSTEM_BUS_ADDRESS=\"${DBUS_SYSTEM_BUS_ADDRESS}\" DBUS_SESSION_BUS_ADDRESS=\"${DBUS_SESSION_BUS_ADDRESS}\" \"${SYSTEMCTL}\" \"$@\"",
+        "    \"${SYSTEMCTL}\" \"$@\"",
         "}",
         "",
         "stop_unit() {",
@@ -357,10 +355,8 @@ write_file(
         "set -eu",
         "",
         "SYSTEMCTL=/usr/syno/bin/synosystemctl",
-        "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
-        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
         "run_systemctl() {",
-        "    DBUS_SYSTEM_BUS_ADDRESS=\"${DBUS_SYSTEM_BUS_ADDRESS}\" DBUS_SESSION_BUS_ADDRESS=\"${DBUS_SESSION_BUS_ADDRESS}\" \"${SYSTEMCTL}\" \"$@\"",
+        "    \"${SYSTEMCTL}\" \"$@\"",
         "}",
         "",
         "PKGCTL_SERVICE=pkgctl-victoriametrics.service",
