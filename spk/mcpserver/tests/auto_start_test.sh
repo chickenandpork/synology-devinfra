@@ -21,8 +21,13 @@ assert_line "$unit" "WantedBy=multi-user.target"
 # enable-status file. The systemd resource manager handles enablement from the
 # unit metadata above; calling enable from postinst only produces an installer
 # error and must not be reintroduced.
-if grep -Fq "synosystemctl enable pkg-user-mcpserver.service" "$postinst"; then
-    echo "$postinst must not call synosystemctl enable" >&2
+if tar -tf "$spk" | grep -Fq 'conf/systemd/pkg-user-mcpserver.service'; then
+    echo "$spk must not contain the obsolete pkg-user-mcpserver.service" >&2
+    exit 1
+fi
+
+if ! tar -tf "$spk" | grep -Fqx 'conf/systemd/pkg-mcpserver.service'; then
+    echo "$spk is missing conf/systemd/pkg-mcpserver.service" >&2
     exit 1
 fi
 

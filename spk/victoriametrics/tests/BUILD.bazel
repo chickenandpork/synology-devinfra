@@ -431,10 +431,8 @@ write_file(
         "set -eu",
         "",
         "SYSTEMCTL=/usr/syno/bin/synosystemctl",
-        "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
-        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
         "run_systemctl() {",
-        "    DBUS_SYSTEM_BUS_ADDRESS=\"${DBUS_SYSTEM_BUS_ADDRESS}\" DBUS_SESSION_BUS_ADDRESS=\"${DBUS_SESSION_BUS_ADDRESS}\" \"${SYSTEMCTL}\" \"$@\"",
+        "    \"${SYSTEMCTL}\" \"$@\"",
         "}",
         "",
         "PKGCTL_SERVICE=pkgctl-victoriametrics.service",
@@ -551,7 +549,7 @@ genrule(
     name = "type_victoria_metrics_prod",
     srcs = [":extract_victoria_metrics_prod"],
     outs = ["type-of-victoria-metrics-prod"],
-    cmd = "file -L -b $< > $@",
+    cmd = "file -L -b $< | sed -E 's/, BuildID\\[sha1\\]=[[:xdigit:]]+//' > $@",
     message = "Inspect victoria-metrics-prod type",
 )
 
@@ -559,7 +557,7 @@ genrule(
     name = "type_victoria_logs_prod",
     srcs = [":extract_victoria_logs_prod"],
     outs = ["type-of-victoria-logs-prod"],
-    cmd = "file -L -b $< > $@",
+    cmd = "file -L -b $< | sed -E 's/, BuildID\\[sha1\\]=[[:xdigit:]]+//' > $@",
     message = "Inspect victoria-logs-prod type",
 )
 
@@ -567,7 +565,7 @@ genrule(
     name = "type_vmagent_prod",
     srcs = [":extract_vmagent_prod"],
     outs = ["type-of-vmagent-prod"],
-    cmd = "file -L -b $< > $@",
+    cmd = "file -L -b $< | sed -E 's/, BuildID\\[sha1\\]=[[:xdigit:]]+//' > $@",
     message = "Inspect vmagent-prod type",
 )
 
@@ -575,7 +573,7 @@ write_file(
     name = "victoria_metrics_prod_type_expected",
     out = "type-of-victoria-metrics-prod.expected",
     content = [
-        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=c4841f7174adc5c37f55c77a47ac75544651a5cb, for GNU/Linux 3.2.0, with debug_info, not stripped",
+        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, for GNU/Linux 3.2.0, with debug_info, not stripped",
         "",
     ],
 )
@@ -584,7 +582,7 @@ write_file(
     name = "victoria_logs_prod_type_expected",
     out = "type-of-victoria-logs-prod.expected",
     content = [
-        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=d40fef5d907a5ce0879eb1f9d511d55f1834f19c, for GNU/Linux 3.2.0, with debug_info, not stripped",
+        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, for GNU/Linux 3.2.0, with debug_info, not stripped",
         "",
     ],
 )
@@ -593,7 +591,7 @@ write_file(
     name = "vmagent_prod_type_expected",
     out = "type-of-vmagent-prod.expected",
     content = [
-        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=f1dafc6b073583d1b02d30f8058ff4144d85f895, for GNU/Linux 3.2.0, with debug_info, not stripped",
+        "ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, for GNU/Linux 3.2.0, with debug_info, not stripped",
         "",
     ],
 )

@@ -252,7 +252,7 @@ func (s *server) uploadSPKHandler() http.HandlerFunc {
 			return
 		}
 
-		path, checksum, size, err := writeUploadedSPK(r.Body)
+		path, checksum, size, err := writeUploadedSPK(r.Body, r.Header.Get("X-SPK-Filename"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

@@ -711,8 +711,8 @@ for arg in "$@"; do
   fi
 done
 cat <<'EOF'
-{"MESSAGE":"keep this line","_SYSTEMD_UNIT":"pkg-user-mcpserver.service"}
-{"MESSAGE":"drop this line","_SYSTEMD_UNIT":"pkg-user-mcpserver.service"}
+{"MESSAGE":"keep this line","_SYSTEMD_UNIT":"pkg-mcpserver.service"}
+{"MESSAGE":"drop this line","_SYSTEMD_UNIT":"pkg-mcpserver.service"}
 EOF
 `
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {

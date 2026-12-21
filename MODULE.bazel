@@ -205,18 +205,18 @@ http_file(
 http_archive(
     name = "victoria_metrics_linux_amd64",
     build_file_content = "exports_files([\"victoria-metrics-prod\"])",
-    integrity = "sha256-Ir/ne+PeGtA/IUoAUSkxJTbXftTik7ZsGG30F+5Aph0=",
+    integrity = "sha256-557Yp/TIPV7BHxTnARIO151nJKjWE7gsO8wVBe2wwxE=",
     urls = [
-        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.150.0/victoria-metrics-linux-amd64-v1.150.0.tar.gz",
+        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.158.0/victoria-metrics-linux-amd64-v1.158.0.tar.gz",
     ],
 )
 
 http_archive(
     name = "victoria_metrics_vmutils_linux_amd64",
     build_file_content = "exports_files([\"vmagent-prod\"])",
-    integrity = "sha256-2/s6dH1A3mIUK81uxhU3eyfDRsztA3Y+ujz2qLqUa7c=",
+    integrity = "sha256-Haei8AEbHvgNzltf1Y5bHZ+GQIiAJ4W6Y7fZL5ULUzQ=",
     urls = [
-        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.150.0/vmutils-linux-amd64-v1.150.0.tar.gz",
+        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.158.0/vmutils-linux-amd64-v1.158.0.tar.gz",
     ],
 )
 

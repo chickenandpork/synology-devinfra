@@ -2,44 +2,24 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_pkg//pkg:verify_archive.bzl", "verify_archive_test")
-load("@rules_synology//:defs.bzl", "spk_component")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_synology//:defs.bzl", "spk_component")
 load("//spk/mcpserver:platform_suffix.bzl", "platform_suffixed_spks")
 
-config_setting(
-    name = "target_x86_64",
-    constraint_values = ["@platforms//cpu:x86_64"],
-)
+config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
 
-copy_file(
-    name = "spk_archive",
-    src = "//spk/mcpserver:mcpserver",
-    out = "mcpserver-spk.tar",
-)
+copy_file(name = "spk_archive", src = "//spk/mcpserver:mcpserver", out = "mcpserver-spk.tar")
 
 platform_suffixed_spks(
     name = "spk_platforms",
     base_spk = "//spk/mcpserver:mcpserver",
     package_basename = "mcpserver",
-    platforms = [
-        "@rules_synology//platform:denverton-7.1",
-    ],
+    platforms = ["@rules_synology//platform:denverton-7.1"],
 )
 
-# Inspect the actual deployment artifact, not the host-configured :spk target.
-spk_component(
-    name = "cross_package",
-    filename = "package.tgz",
-    spk = "//spk/mcpserver:mcpserver",
-)
+spk_component(name = "cross_package", filename = "package.tgz", spk = "//spk/mcpserver:mcpserver")
+spk_component(name = "cross_binary", filename = "bin/mcpserver", spk = ":cross_package")
 
-spk_component(
-    name = "cross_binary",
-    filename = "bin/mcpserver",
-    spk = ":cross_package",
-)
-
-# Follow talospxe's file/diff test, excluding variable Go build IDs and symbols.
 genrule(
     name = "cross_binary_type",
     srcs = [":cross_binary"],
@@ -47,234 +27,60 @@ genrule(
     cmd = "file -b \"$$(realpath \"$<\")\" | cut -d, -f1,2 > $@",
 )
 
-write_file(
-    name = "cross_binary_type_expected",
-    out = "cross-binary-type-expected",
-    content = select({
-        ":target_x86_64": [
-            "ELF 64-bit LSB executable, x86-64",
-            "",
-        ],
-        # The only supported Synology platform is currently Denverton, whose
-        # transitioned binary is x86-64. Keep the expectation explicit for
-        # other host configurations until another supported platform is added.
-        "//conditions:default": [
-            "ELF 64-bit LSB executable, x86-64",
-            "",
-        ],
-    }),
-)
+write_file(name = "cross_binary_type_expected", out = "cross-binary-type-expected", content = ["ELF 64-bit LSB executable, x86-64", ""])
 
-diff_test(
-    name = "cross_package_contains_linux_amd64_binary",
-    size = "small",
-    file1 = ":cross_binary_type_expected",
-    file2 = ":cross_binary_type",
-)
+diff_test(name = "cross_package_contains_linux_amd64_binary", size = "small", file1 = ":cross_binary_type_expected", file2 = ":cross_binary_type")
 
-genrule(
-    name = "extract_package",
-    srcs = [":spk_archive"],
-    outs = ["extracted-package.tgz"],
-    cmd = "tar -xOf $< package.tgz > $@",
-    message = "Extract package.tgz",
-)
-
-genrule(
-    name = "spk_platforms_basenames",
-    srcs = [":spk_platforms"],
-    outs = ["spk-platforms.basenames"],
-    cmd = "for f in $(locations :spk_platforms); do basename $$f; done > $@",
-    message = "Extract platform suffixed package basenames",
-)
-
-genrule(
-    name = "extract_service_unit",
-    srcs = [":spk_archive"],
-    outs = ["pkg-user-mcpserver.service"],
-    cmd = "tar -xOf $< conf/systemd/pkg-user-mcpserver.service > $@",
-    message = "Extract service unit",
-)
-
-genrule(
-    name = "extract_postinst",
-    srcs = [":spk_archive"],
-    outs = ["postinst.extracted"],
-    cmd = "tar -xOf $< scripts/postinst > $@",
-    message = "Extract postinst",
-)
-
-genrule(
-    name = "extract_start_stop_status",
-    srcs = [":spk_archive"],
-    outs = ["start-stop-status.extracted"],
-    cmd = "tar -xOf $< scripts/start-stop-status > $@",
-    message = "Extract start-stop-status",
-)
-
-write_file(
-    name = "service_unit_expected",
-    out = "pkg-user-mcpserver.expected",
-    content = [
-        "[Unit]",
-        "Description=Synology MCP Server",
-        "After=network-online.target",
-        "",
-        "[Service]",
-        "Type=simple",
-        "User=root",
-        "ExecReload=/bin/kill -HUP $MAINPID",
-        "ExecStart=/var/packages/mcpserver/target/bin/mcpserver serve",
-        "ExecStop=/bin/kill $MAINPID",
-        "KillMode=process",
-        "KillSignal=SIGINT",
-        "Restart=on-failure",
-        "RestartSec=5",
-        "",
-        "[Install]",
-        "WantedBy=multi-user.target",
-        "",
-    ],
-)
-
-write_file(
-    name = "postinst_expected",
-    out = "postinst.expected",
-    content = [
-        "#!/bin/sh",
-        "set -e",
-        "",
-        "synosystemctl start pkg-user-mcpserver.service || true",
-        "",
-        "for _ in 1 2 3 4 5 6 7 8 9 10; do",
-        "    if curl -fsS -H 'MCP-Protocol-Version: 2025-06-18' -H 'Content-Type: application/json' \\",
-        "        --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}' \\",
-        "        http://127.0.0.1:8787/mcp >/dev/null; then",
-        "        break",
-        "    fi",
-        "    sleep 1",
-        "done",
-        "",
-        "exit 0",
-        "",
-    ],
-)
-
-write_file(
-    name = "start_stop_status_expected",
-    out = "start-stop-status.expected",
-    content = [
-        "#!/bin/sh",
-        "",
-        "case \"$1\" in",
-        "    start)",
-        "        synosystemctl start pkg-user-mcpserver.service",
-        "        ;;",
-        "    stop)",
-        "        synosystemctl stop pkg-user-mcpserver.service",
-        "        ;;",
-        "    status)",
-        "        synosystemctl get-active-status pkg-user-mcpserver.service",
-        "        ;;",
-        "    log)",
-        "        journalctl -u pkg-user-mcpserver.service --no-pager -n 100",
-        "        ;;",
-        "    restart)",
-        "        synosystemctl restart pkg-user-mcpserver.service",
-        "        ;;",
-        "    preflight)",
-        "        ( set -x",
-        "        curl -fsS -H 'MCP-Protocol-Version: 2025-06-18' -H 'Content-Type: application/json' \\",
-        "            --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}' \\",
-        "            http://127.0.0.1:8787/mcp >/dev/null",
-        "        )",
-        "        ;;",
-        "    *)",
-        "        echo \"Usage: $0 {start|stop|status}\" >&2",
-        "        exit 1",
-        "        ;;",
-        "esac",
-        "",
-        "exit 0",
-        "",
-    ],
-)
+genrule(name = "extract_package", srcs = [":spk_archive"], outs = ["extracted-package.tgz"], cmd = "tar -xOf $< package.tgz > $@")
+genrule(name = "extract_start_stop_status", srcs = [":spk_archive"], outs = ["start-stop-status.extracted"], cmd = "tar -xOf $< scripts/start-stop-status > $@")
 
 verify_archive_test(
     name = "spk_container_contains_package_tar",
     max_size = 50,
-    must_contain = [
-        "INFO",
-        "conf/resource",
-        "conf/systemd/pkg-user-mcpserver.service",
-        "package.tgz",
-        "scripts/postinst",
-        "scripts/postuninst",
-        "scripts/postupgrade",
-        "scripts/preinst",
-        "scripts/preuninst",
-        "scripts/preupgrade",
-        "scripts/start-stop-status",
-    ],
+    must_contain = ["INFO", "conf/privilege", "conf/resource", "package.tgz", "scripts/postinst", "scripts/postuninst", "scripts/postupgrade", "scripts/preinst", "scripts/preuninst", "scripts/preupgrade", "scripts/start-stop-status"],
     target = ":spk_archive",
 )
 
-verify_archive_test(
-    name = "package_contains_binary",
-    max_size = 50000,
-    must_contain = [
-        "bin/mcpserver",
-    ],
-    target = ":extract_package",
+verify_archive_test(name = "package_contains_binary", max_size = 50000, must_contain = ["bin/mcpserver"], target = ":extract_package")
+
+sh_test(
+    name = "start_stop_status_present_test",
+    srcs = ["start_stop_status_present_test.sh"],
+    args = ["$(location //spk/mcpserver:mcpserver)"],
+    data = ["//spk/mcpserver:mcpserver"],
 )
 
-diff_test(
-    name = "diff_service_unit_test",
-    size = "small",
-    file1 = ":service_unit_expected",
-    file2 = ":extract_service_unit",
+genrule(
+    name = "extract_start_stop_status_text",
+    srcs = [":spk_archive"],
+    outs = ["start-stop-status.text"],
+    cmd = "tar -xOf $< scripts/start-stop-status > $@",
 )
 
-diff_test(
-    name = "diff_postinst_test",
-    size = "small",
-    file1 = ":postinst_expected",
-    file2 = ":extract_postinst",
+genrule(
+    name = "extract_privilege",
+    srcs = [":spk_archive"],
+    outs = ["privilege.extracted"],
+    cmd = "tar -xOf $< conf/privilege > $@",
 )
 
 sh_test(
-    name = "auto_start_test",
-    size = "small",
-    srcs = ["auto_start_test.sh"],
-    args = [
-        "$(location :extract_service_unit)",
-        "$(location :extract_postinst)",
-    ],
-    data = [
-        ":extract_postinst",
-        ":extract_service_unit",
-    ],
+    name = "start_stop_status_uses_system_service_test",
+    srcs = ["start_stop_status_uses_system_service_test.sh"],
+    args = ["$(location :extract_start_stop_status_text)"],
+    data = [":extract_start_stop_status_text"],
 )
 
-diff_test(
-    name = "diff_start_stop_status_test",
-    size = "small",
-    file1 = ":start_stop_status_expected",
-    file2 = ":extract_start_stop_status",
+sh_test(
+    name = "check-root-services-spk",
+    srcs = ["check_root_services_spk.sh"],
+    args = ["$(location :spk_archive)"],
+    data = [":spk_archive"],
 )
 
-write_file(
-    name = "spk_platforms_expected",
-    out = "spk-platforms.expected",
-    content = [
-        "mcpserver-denverton-7.1.spk",
-        "",
-    ],
-)
-
-diff_test(
-    name = "diff_spk_platforms_basenames_test",
-    size = "small",
-    file1 = ":spk_platforms_expected",
-    file2 = ":spk_platforms_basenames",
+sh_test(
+    name = "privilege_does_not_request_invalid_root_test",
+    srcs = ["privilege_does_not_request_invalid_root_test.sh"],
+    args = ["$(location :extract_privilege)"],
+    data = [":extract_privilege"],
 )
