@@ -33,6 +33,5 @@ NAS inspection and changes must use the Synology MCP. If the MCP lacks a
 required capability, extend, build, deploy, activate, and then use mcpserver
 before proceeding.
 
-Third-party SPKs must never request elevated permissions. Do not add
-`run_as_root`, root control scripts, or equivalent privilege declarations to an
-SPK; only Synology-owned SPKs may use elevated privileges.
+Third-party SPKs must never request elevated permissions through the `run_as_root`, only
+Synology-owned SPKs may use elevated privileges.

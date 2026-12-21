@@ -831,7 +831,7 @@ func (s *server) uploadSPK(args json.RawMessage) (spkUploadResult, error) {
 	if err != nil {
 		return spkUploadResult{}, fmt.Errorf("decode spk_base64: %w", err)
 	}
-	path, checksum, size, err := writeUploadedSPK(bytes.NewReader(data))
+		path, checksum, size, err := writeUploadedSPK(bytes.NewReader(data), "upload.spk")
 	if err != nil {
 		return spkUploadResult{}, err
 	}
@@ -1743,10 +1743,13 @@ func pathIfTemp(source, path string) string {
 	return path
 }
 
-func writeUploadedSPK(r io.Reader) (string, string, int64, error) {
+func writeUploadedSPK(r io.Reader, requestedName string) (string, string, int64, error) {
 	const maxUploadedSPKSize = 256 << 20
 
-	f, err := os.CreateTemp("", "mcp-spk-*.spk")
+	// DSM's package sorter can reject large SPKs staged under /tmp. The package
+	// lifecycle sets MCP_SYNO_SPK_UPLOAD_DIR to Synology's install staging area;
+	// tests and non-package runs retain the normal temporary directory.
+	f, err := os.CreateTemp(envOrDefault("MCP_SYNO_SPK_UPLOAD_DIR", os.TempDir()), "mcp-spk-*.spk")
 	if err != nil {
 		return "", "", 0, err
 	}

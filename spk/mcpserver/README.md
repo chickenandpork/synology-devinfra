@@ -70,6 +70,84 @@ the `install_spk` is used to install an SPK at a location local to the MCPServer
 
 After install, use `restart_service` to activate the new package version. That restarts a running service in place or starts it if it is currently stopped.
 
+## Operational note: DSM boot services
+
+Incident record (2026-12-20): do not force `DBUS_SYSTEM_BUS_ADDRESS` or
+`DBUS_SESSION_BUS_ADDRESS` when invoking `synosystemctl` from package lifecycle
+scripts. Those overrides were present in the original VictoriaMetrics
+implementation (`f0eea61`, 2026-10-04) and were incorrectly treated as a fix.
+On DSM boot, the observed evidence was:
+
+- `Failed to start pkg-victoriametrics-victoria-metrics.service: Access denied`
+- `Failed to put env by pam_systemd` for `sc-victoriametrics`
+- the package wrapper retried 60 times and ended with `start_failed`
+
+The VictoriaMetrics process never reached `ExecStart`. The correction is to let
+`synosystemctl` inherit DSM's native environment; the DBus overrides were removed
+from the lifecycle scripts in the current worktree. Do not re-add them without
+new DSM evidence that contradicts this incident record.
+
+When diagnosing an autostart failure, inspect the package's `start-stop-status`
+script, PID file, and package log. SynoCommunity's working DSM 7.1 packages
+(Aria2, Transmission, Syncthing, rclone, and Mosquitto, inspected 2026-12-20)
+use this ordinary package lifecycle and do not ship `conf/systemd` units.
+mcpserver follows that same model; its package privilege configuration runs the
+script as `sc-mcpserver` and the server writes `mcpserver.pid` and
+`mcpserver.log` under `SYNOPKG_PKGVAR`.
+
+## Incident record: MCP package installs and privilege regression
+
+2026-12-20: MCP package installation through the upload endpoint worked
+repeatedly while the running MCP daemon was launched by its systemd unit as
+root. I replaced that unit with the ordinary package lifecycle, which caused
+the daemon to run as `sc-mcpserver`. After that change, `synopkg install`
+invoked through MCP failed with DSM's misleading code 263 (`failed to sort
+spks`). This was not evidence that the upload endpoint suddenly stopped
+working, and it was not a same-version-only problem: new VictoriaMetrics
+installs failed too. The failed install attempts did not replace or stop the
+running packages.
+
+The VictoriaMetrics SPK also had a separate packaging defect: its
+`conf/resource` referenced `conf/victoriametrics.sc` while the file was omitted
+from the outer SPK. That was repaired and tested, but it did not by itself
+solve the privileged `synopkg` invocation problem. The last verified
+VictoriaMetrics artifact was `1.158.0-10`, SHA-256
+`766280a5865d7e551f96ce36644d5b777700243b9a33c05badf233f8bdb2f81a`; DSM
+rejected it before installation. VictoriaMetrics therefore remains at the
+previous installed version until manual DSM installation or an explicitly
+authorized, safe privilege design is provided.
+
+Do not claim that the upload path is broken based on code 263, do not keep
+retrying the same SPK, and do not restore a persistent root-running third-party
+SPK as a workaround. For the current state, use DSM Package Center's Manual
+Install and verify the checksum before proceeding.
+
+### Why the MCP server must not be a persistent root SPK
+
+The MCP server exposes network-controlled operations including package install,
+uninstall, lifecycle control, filesystem inspection, Docker inspection, and
+system journal access. Running the long-lived HTTP daemon as root would turn
+any MCP authentication, authorization, parser, dependency, or command-execution
+mistake into unrestricted NAS control. It would also make a network-facing
+service unnecessarily responsible for privileged operations it does not need
+merely to answer health and inspection requests.
+
+The safe design is to keep the daemon package-scoped and unprivileged, and to
+put any narrowly required privileged action behind an explicit DSM-controlled
+boundary with constrained arguments, auditability, and independent lifecycle
+permissions. Do not solve package installs, removals, or journal inspection by
+making the entire MCP daemon root. Package installation and removal should be
+performed through DSM's authorized package-management path; journal access
+should use the minimum read capability needed for diagnostics.
+
+An unprivileged MCP daemon cannot reliably execute `synopkg install`,
+`synopkg uninstall`, or other privileged package operations. DSM may report a
+misleading generic failure such as code 263 rather than a clear permission
+error. Therefore the MCP tools must not promise independent package
+installation/removal until a separate, narrowly scoped privileged helper is
+designed and authorized. Manual DSM Package Center installation is the current
+safe procedure.
+
 ## Codex
 
 Codex can use the HTTP MCP server at the default URL:
