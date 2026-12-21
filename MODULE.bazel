@@ -3,30 +3,64 @@ module(
     version = "1.0",
 )
 
-bazel_dep(name = "buildifier_prebuilt", version = "8.5.1.3", dev_dependency = True)
+bazel_dep(name = "buildifier_prebuilt", version = "10.3.0.2", dev_dependency = True)
 
 bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+
+bazel_dep(name = "apple_support", version = "2.14.0", dev_dependency = True)
+
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "gazelle", version = "0.55.0")
+bazel_dep(name = "libxml2", version = "2.15.4")
 bazel_dep(name = "platforms", version = "1.1.0")
-#bazel_dep(name = "pydhcplib3", version = "0.0.0")
+bazel_dep(name = "pydhcplib3", version = "0.0.0")
+bazel_dep(name = "rules_go", version = "0.66.0")
 bazel_dep(name = "rules_foreign_cc", version = "0.15.1")
 bazel_dep(name = "rules_multitool", version = "1.11.1")
-bazel_dep(name = "rules_pkg", version = "1.3.0")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_python", version = "1.7.0")  # see below: eclipse transient dep
+bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "rules_synology", version = "0.2.3")
-#bazel_dep(name = "rules_tar", version = "1.0.1")
+
+# Bazel selects the generic C/C++ toolchain which does not declare Xcode’s SDK root; Apple Clang
+# emits SDKSettings.json with an absolute path, so Bazel rejects the compile.  Mitigated by
+# registering apple_support’s Xcode-aware toolchain
+
+apple_cc_configure = use_extension(
+    "@apple_support//crosstool:setup.bzl",
+    "apple_cc_configure_extension",
+    dev_dependency = True,
+)
+use_repo(apple_cc_configure, "local_config_apple_cc_toolchains")
+
+register_toolchains(
+    "@local_config_apple_cc_toolchains//:all",
+    dev_dependency = True,
+)
+
+archive_override(
+    module_name = "rules_synology",
+    integrity = "sha256-mHPcxWr/vzXV2wINENwLbuM3XmjD4AYPpe5xPD4JlxY=",
+    strip_prefix = "rules_synology-dc77ee5c704861883f9d91a57dbecfdd74f422e9",
+    urls = ["https://github.com/chickenandpork/rules_synology/archive/dc77ee5c704861883f9d91a57dbecfdd74f422e9.tar.gz"],
+)
 
 # Synology-7.2 runs on Python-3.8.15
 VER_PYTHON = "3.8"
-EXT_PYTHON = VER_PYTHON.replace(".","_")
+
+EXT_PYTHON = VER_PYTHON.replace(".", "_")
 
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 pip.parse(
-    hub_name = "pypi",
+    hub_name = "synology_devinfra_pypi",
     python_version = VER_PYTHON,
     requirements_lock = "//:requirements_lock.txt",
 )
-use_repo(pip, "pypi")
+use_repo(pip, pypi = "synology_devinfra_pypi")
+
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+go_sdk.from_file(go_mod = "//:go.mod")
+#use_repo(go_sdk, "go_sdk")
 
 # Need to eclipse the transient dependency on rules_python so that we can declare that building the
 # SPK as root is OK, so that we can:
@@ -46,18 +80,27 @@ python.toolchain(
     is_default = True,
     python_version = VER_PYTHON,
 )
+python.single_version_override(
+    python_version = "3.8.20",
+    sha256 = {
+        "aarch64-apple-darwin": "2ddfc04bdb3e240f30fb782fa1deec6323799d0e857e0b63fa299218658fd3d4",
+        "aarch64-unknown-linux-gnu": "9d8798f9e79e0fc0f36fcb95bfa28a1023407d51a8ea5944b4da711f1f75f1ed",
+        "x86_64-apple-darwin": "68d060cd373255d2ca5b8b3441363d5aa7cc45b0c11bbccf52b1717c2b5aa8bb",
+        "x86_64-pc-windows-msvc": "41b6709fec9c56419b7de1940d1f87fa62045aff81734480672dcb807eedc47e",
+        "x86_64-unknown-linux-gnu": "285e141c36f88b2e9357654c5f77d1f8fb29cc25132698fe35bb30d787f38e87",
+    },
+    urls = ["https://github.com/astral-sh/python-build-standalone/releases/download/20241002/cpython-{python_version}+20241002-{platform}-{build}.tar.gz"],
+)
 use_repo(python, "python_{}".format(EXT_PYTHON))
-
-
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
-http_archive(
-    name = "pydhcplib3",
-    sha256 = "da82a3bc45e7df9afa3e71d8b5522436a7206c6f8e90405a3825fee5262f210f",
-    strip_prefix = "pydhcplib3-0.7.1",
+archive_override(
+    module_name = "pydhcplib3",
+    sha256 = "86ea1fe9b682a3f6b024b79ebed912f7ed62790876176e75b3d531b1d89cf0c0",
+    strip_prefix = "pydhcplib3-0.7.2",
     urls = [
-        "https://github.com/chickenandpork/pydhcplib3/releases/download/v0.7.1/pydhcplib3-0.7.1.tar.xz",
+        "https://github.com/chickenandpork/pydhcplib3/releases/download/v0.7.2/pydhcplib3-0.7.2.tar.zst",
     ],
 )
 
@@ -83,8 +126,8 @@ http_file(
 
 http_file(
     name = "dnsmasq",
-    sha256 = "1071596e8e4ed85db5cd90c01a7ff1fe8fd6f10267bccb33763a1cc03d7de118",
     downloaded_file_path = "dnsmasq",
+    sha256 = "1071596e8e4ed85db5cd90c01a7ff1fe8fd6f10267bccb33763a1cc03d7de118",
     urls = [
         "https://github.com/chickenandpork/prebuilt-synology-dnsmasq/releases/download/v0.0.2/dnsmasq",
     ],
@@ -101,7 +144,7 @@ http_file(
 
 http_file(
     name = "maas_icon",
-    sha256 = "db55a612a931a90f4a212e684b4a122e18d61c1e79cbcf26f022577bd464f5b2",
+    sha256 = "5fbfd2b92460b813f75c8a2c2c187c5f8a6eb3958935eb0cbd26f8c44c14735f",
     urls = [
         "https://images.squarespace-cdn.com/content/v1/500a3673c4aa9263a8955641/1551919834344-GX7V5SG9ZDQ1E7XU6JKV/maas-logo.png",
         "https://dashboard.snapcraft.io/site_media/appmedia/2019/10/maas-snap.png",
@@ -109,6 +152,14 @@ http_file(
 )
 
 # an SVG icon requires rules_synology-0.2.3 or later for resize tool
+http_file(
+    name = "grafana_icon",
+    sha256 = "50806d5a65779e79f746398570e0fc322d5de55e19f0be87a275963f0947bb5e",
+    urls = [
+        "https://raw.githubusercontent.com/grafana/grafana/v13.2.3/public/img/grafana_icon.svg",
+    ],
+)
+
 http_file(
     name = "nomad_icon",
     sha256 = "58ba3cd1f0a6e696482e60252c58ac132912582dc6089849936112dfd2ecc862",
@@ -119,9 +170,9 @@ http_file(
 
 http_file(
     name = "talos_icon",
-    sha256 = "2ce46a4ae697a932bd6224446b5a810c107d8f7efa4141013a7be32ded754d88",
+    sha256 = "0eb3a276cb7d08ea05709f12182db723d8a879e99c854744cb730deb0bb9e6e7",
     urls = [
-        "https://www.talos.dev/img/sidero-logo.svg",
+        "https://images.g2crowd.com/uploads/product/image/bc1715f3198451a40b6a957d4eb41a0d/talos-os.png",
     ],
 )
 
@@ -157,6 +208,33 @@ http_file(
     sha256 = "111d156484eec73bee5a1776d09fd2bfa24b9ad5340105341a9e510f8bdd0bfd",
     urls = [
         "https://factory.talos.dev/image/{}/v1.11.2/metal-amd64-uki.efi".format(SIDEROLABS_SCHEMATIC),
+    ],
+)
+
+http_archive(
+    name = "victoria_metrics_linux_amd64",
+    build_file_content = "exports_files([\"victoria-metrics-prod\"])",
+    integrity = "sha256-557Yp/TIPV7BHxTnARIO151nJKjWE7gsO8wVBe2wwxE=",
+    urls = [
+        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.158.0/victoria-metrics-linux-amd64-v1.158.0.tar.gz",
+    ],
+)
+
+http_archive(
+    name = "victoria_metrics_vmutils_linux_amd64",
+    build_file_content = "exports_files([\"vmagent-prod\"])",
+    integrity = "sha256-Haei8AEbHvgNzltf1Y5bHZ+GQIiAJ4W6Y7fZL5ULUzQ=",
+    urls = [
+        "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.158.0/vmutils-linux-amd64-v1.158.0.tar.gz",
+    ],
+)
+
+http_archive(
+    name = "victoria_logs_linux_amd64",
+    build_file_content = "exports_files([\"victoria-logs-prod\"])",
+    integrity = "sha256-0U9YUUS41oE/FeEfAEH0h+FeEOX15aMb4DETZ+k9NJQ=",
+    urls = [
+        "https://github.com/VictoriaMetrics/VictoriaLogs/releases/download/v1.52.0/victoria-logs-linux-amd64-v1.52.0.tar.gz",
     ],
 )
 

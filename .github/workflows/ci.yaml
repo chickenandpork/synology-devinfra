@@ -25,7 +25,7 @@ jobs:
         id: week
         run: echo "::set-output name=iso::$(date +'bazel-%YW%U')"
       -
-        uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
         with:
           # Cache bazel downloads via bazelisk
           bazelisk-cache: true
@@ -34,11 +34,11 @@ jobs:
           # Share repository cache between workflows.
           repository-cache: true
       -
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # action runners have bazelisk: - uses: bazelbuild/setup-bazelisk@v2
         # https://github.com/bazelbuild/bazel/issues/11062
       -
-        run: bazel test //... --test_output=errors --test_summary=detailed
+        run: bazel test //... --test_output=errors --test_summary=detailed || bazel test //... --verbose_failures
       -
         run: bazel build //...
       -

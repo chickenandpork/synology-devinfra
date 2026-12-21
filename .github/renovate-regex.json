@@ -2,8 +2,14 @@
   "bazel-remote-cache": {
     "renovate_datasource": "docker",
     "renovate_depname": "buchgr/bazel-remote-cache",
-    "sha256": "sha256:8109f1f39eb17d898cf51e08b41e4eabaaaeb1f584c2f22c1be45b7568fcc512",
-    "version": "v2.6.2"
+    "sha256": "sha256:10285c1183e606679eb450b725c2495c055a45eb532a6c80f6b6f9771f6d2f67",
+    "version": "v2.6.4"
+  },
+  "grafana-oci": {
+    "renovate_datasource": "docker",
+    "renovate_depname": "grafana/grafana",
+    "sha256": "sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2",
+    "version": "13.4.0"
   },
   "buildbarn-scheduler": {
     "renovate_datasource": "docker",

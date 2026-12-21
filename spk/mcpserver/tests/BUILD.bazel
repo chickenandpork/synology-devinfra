@@ -1,0 +1,86 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_pkg//pkg:verify_archive.bzl", "verify_archive_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_synology//:defs.bzl", "spk_component")
+load("//spk/mcpserver:platform_suffix.bzl", "platform_suffixed_spks")
+
+config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
+
+copy_file(name = "spk_archive", src = "//spk/mcpserver:mcpserver", out = "mcpserver-spk.tar")
+
+platform_suffixed_spks(
+    name = "spk_platforms",
+    base_spk = "//spk/mcpserver:mcpserver",
+    package_basename = "mcpserver",
+    platforms = ["@rules_synology//platform:denverton-7.1"],
+)
+
+spk_component(name = "cross_package", filename = "package.tgz", spk = "//spk/mcpserver:mcpserver")
+spk_component(name = "cross_binary", filename = "bin/mcpserver", spk = ":cross_package")
+
+genrule(
+    name = "cross_binary_type",
+    srcs = [":cross_binary"],
+    outs = ["cross-binary-type"],
+    cmd = "file -b \"$$(realpath \"$<\")\" | cut -d, -f1,2 > $@",
+)
+
+write_file(name = "cross_binary_type_expected", out = "cross-binary-type-expected", content = ["ELF 64-bit LSB executable, x86-64", ""])
+
+diff_test(name = "cross_package_contains_linux_amd64_binary", size = "small", file1 = ":cross_binary_type_expected", file2 = ":cross_binary_type")
+
+genrule(name = "extract_package", srcs = [":spk_archive"], outs = ["extracted-package.tgz"], cmd = "tar -xOf $< package.tgz > $@")
+genrule(name = "extract_start_stop_status", srcs = [":spk_archive"], outs = ["start-stop-status.extracted"], cmd = "tar -xOf $< scripts/start-stop-status > $@")
+
+verify_archive_test(
+    name = "spk_container_contains_package_tar",
+    max_size = 50,
+    must_contain = ["INFO", "conf/privilege", "conf/resource", "package.tgz", "scripts/postinst", "scripts/postuninst", "scripts/postupgrade", "scripts/preinst", "scripts/preuninst", "scripts/preupgrade", "scripts/start-stop-status"],
+    target = ":spk_archive",
+)
+
+verify_archive_test(name = "package_contains_binary", max_size = 50000, must_contain = ["bin/mcpserver"], target = ":extract_package")
+
+sh_test(
+    name = "start_stop_status_present_test",
+    srcs = ["start_stop_status_present_test.sh"],
+    args = ["$(location //spk/mcpserver:mcpserver)"],
+    data = ["//spk/mcpserver:mcpserver"],
+)
+
+genrule(
+    name = "extract_start_stop_status_text",
+    srcs = [":spk_archive"],
+    outs = ["start-stop-status.text"],
+    cmd = "tar -xOf $< scripts/start-stop-status > $@",
+)
+
+genrule(
+    name = "extract_privilege",
+    srcs = [":spk_archive"],
+    outs = ["privilege.extracted"],
+    cmd = "tar -xOf $< conf/privilege > $@",
+)
+
+sh_test(
+    name = "start_stop_status_uses_system_service_test",
+    srcs = ["start_stop_status_uses_system_service_test.sh"],
+    args = ["$(location :extract_start_stop_status_text)"],
+    data = [":extract_start_stop_status_text"],
+)
+
+sh_test(
+    name = "check-root-services-spk",
+    srcs = ["check_root_services_spk.sh"],
+    args = ["$(location :spk_archive)"],
+    data = [":spk_archive"],
+)
+
+sh_test(
+    name = "privilege_does_not_request_invalid_root_test",
+    srcs = ["privilege_does_not_request_invalid_root_test.sh"],
+    args = ["$(location :extract_privilege)"],
+    data = [":extract_privilege"],
+)
