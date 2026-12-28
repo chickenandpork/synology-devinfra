@@ -19,6 +19,15 @@ for unit in "$@"; do
     assert_line "$unit" "WantedBy=multi-user.target"
 done
 
+for unit in "$@"; do
+    case "$unit" in
+        *victoria-metrics.service|*victoria-logs.service|*vmagent.service)
+            assert_line "$unit" "Wants=network-online.target"
+            assert_line "$unit" "After=network-online.target"
+            ;;
+    esac
+done
+
 # The pkg-user-* transition made these services fail before ExecStart on Soko.
 # Keep package-owned units as pkg-victoriametrics-*; DSM's package resource
 # manager handles their lifecycle without the unworkable user-unit transition.
